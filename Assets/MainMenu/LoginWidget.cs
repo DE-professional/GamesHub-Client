@@ -28,7 +28,6 @@ public class LoginDropdown : MonoBehaviour
     void Awake()
     {
         group = panel.GetComponent<CanvasGroup>();
-
         toggleButton.onClick.AddListener(Toggle);
         submitButton.onClick.AddListener(Submit);
         emailField.onSubmit.AddListener(_ => Focus(passwordField)); // Enter in email -> password
@@ -56,8 +55,21 @@ public class LoginDropdown : MonoBehaviour
 
     public void Toggle() => SetOpen(!open);
 
+    // Hidden (e.g. LoginPresenter hides this widget on login): close instantly, so it comes back
+    // closed instead of frozen mid-animation. Unity has already stopped the coroutine.
+    void OnDisable()
+    {
+        if (group == null) return; // scene unloading: the panel may already be destroyed
+        anim = null;
+        open = false;
+        SetHeight(0f);
+        group.alpha = 0f;
+        group.interactable = group.blocksRaycasts = false;
+    }
+
     public void SetOpen(bool value)
     {
+        if (!isActiveAndEnabled) return; // can't animate while hidden; OnDisable left it closed
         open = value;
         if (anim != null) StopCoroutine(anim);
         anim = StartCoroutine(Animate(value));
