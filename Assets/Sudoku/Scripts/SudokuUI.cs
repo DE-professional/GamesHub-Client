@@ -27,6 +27,15 @@ public class SudokuUI : MonoBehaviour
     private bool solved;
     public SudokuGenerator sudokuGenerator;
 
+    [Header("Arrow keys")]
+    [Tooltip("Seconds an arrow key is held before the selection starts repeating.")]
+    public float arrowRepeatDelay = 0.4f;
+    [Tooltip("Seconds between moves while an arrow key stays held.")]
+    public float arrowRepeatInterval = 0.08f;
+
+    private int heldArrow = -1; // index into Arrows, or -1
+    private float nextArrowRepeat;
+
     /// <summary>Raised for each cell as the grid is built, after it's set up (SudokuRetroUI colors it).</summary>
     public event Action<CellView> CellCreated;
     /// <summary>Raised when notes mode is toggled, with the new state.</summary>
@@ -79,8 +88,10 @@ public class SudokuUI : MonoBehaviour
         int timeInSeconds = Mathf.FloorToInt(timer);
         timerLabel.text = $"{timeInSeconds / 60}:{timeInSeconds % 60:00}";
 
+        if (Keyboard.current == null || solved) return;
+
+        HandleArrowKeys();
         if (selectedRow < 0 || selectedCol < 0) return;
-        if (Keyboard.current == null) return;
 
         for (int i = 1; i <= 9; i++)
         {
@@ -92,6 +103,53 @@ public class SudokuUI : MonoBehaviour
                 EnterNumber(i);
             }
         }
+    }
+
+    static readonly (Key key, int dRow, int dCol)[] Arrows =
+    {
+        (Key.UpArrow, -1, 0), (Key.DownArrow, 1, 0), (Key.LeftArrow, 0, -1), (Key.RightArrow, 0, 1),
+    };
+
+    // Moves the selection one cell per arrow press, then keeps moving while the key is held.
+    // The most recently pressed arrow wins; releasing it stops the repeat.
+    void HandleArrowKeys()
+    {
+        Keyboard kb = Keyboard.current;
+
+        for (int i = 0; i < Arrows.Length; i++)
+        {
+            if (!kb[Arrows[i].key].wasPressedThisFrame) continue;
+            heldArrow = i;
+            nextArrowRepeat = Time.unscaledTime + arrowRepeatDelay;
+            MoveSelection(Arrows[i].dRow, Arrows[i].dCol);
+            return;
+        }
+
+        if (heldArrow < 0) return;
+        if (!kb[Arrows[heldArrow].key].isPressed)
+        {
+            heldArrow = -1;
+            return;
+        }
+        if (Time.unscaledTime >= nextArrowRepeat)
+        {
+            nextArrowRepeat = Time.unscaledTime + arrowRepeatInterval;
+            MoveSelection(Arrows[heldArrow].dRow, Arrows[heldArrow].dCol);
+        }
+    }
+
+    // Stops at the board's edges. With nothing selected yet, selects the top-left cell.
+    void MoveSelection(int dRow, int dCol)
+    {
+        if (selectedRow < 0 || selectedCol < 0)
+        {
+            OnCellClicked(0, 0);
+            return;
+        }
+
+        int row = Mathf.Clamp(selectedRow + dRow, 0, 8);
+        int col = Mathf.Clamp(selectedCol + dCol, 0, 8);
+        if (row != selectedRow || col != selectedCol) OnCellClicked(row, col);
     }
 
     void EnterNumber(int number)

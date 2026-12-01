@@ -37,6 +37,10 @@ public class CellView : MonoBehaviour
         label.text = value == 0 ? "" : value.ToString();
         Refresh();
 
+        // SudokuUI moves the selection with the arrow keys itself; without this, the EventSystem
+        // would also walk its focus off the board (e.g. onto Return, which Enter would then press).
+        button.navigation = new Navigation { mode = Navigation.Mode.None };
+
         button.onClick.RemoveAllListeners();
         button.onClick.AddListener(() => onClickCallback?.Invoke(row, col));
     }
