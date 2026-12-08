@@ -1,7 +1,11 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>The Price Is Nice puzzle as the server sends it (<c>GET /games/price-is-nice/puzzle</c>).</summary>
+/// <summary>
+/// One of the day's Price Is Nice games as the server sends it: an entry of <c>puzzles</c> in
+/// <c>GET /games/price-is-nice/puzzle</c>.
+/// </summary>
 [Serializable] public class PriceIsNicePuzzleData
 {
     /// <summary>UTC puzzle date, <c>yyyy-MM-dd</c>.</summary>
@@ -42,18 +46,20 @@ public enum PuzzleOutcome
     Error
 }
 
-/// <summary>Result of <see cref="PuzzleService.GetPriceIsNiceAsync"/>. <see cref="Data"/> is set only on success.</summary>
+/// <summary>Result of <see cref="PuzzleService.GetPriceIsNiceAsync"/>. <see cref="Games"/> is set only on success.</summary>
 public readonly struct PuzzleResult
 {
     public readonly PuzzleOutcome Outcome;
-    public readonly PriceIsNicePuzzleData Data;
+
+    /// <summary>The day's games in play order, exactly <see cref="PuzzleService.PriceIsNiceGamesPerDay"/> of them.</summary>
+    public readonly IReadOnlyList<PriceIsNicePuzzleData> Games;
 
     public bool Ok => Outcome == PuzzleOutcome.Success;
 
-    public PuzzleResult(PuzzleOutcome outcome, PriceIsNicePuzzleData data)
+    public PuzzleResult(PuzzleOutcome outcome, IReadOnlyList<PriceIsNicePuzzleData> games)
     {
         Outcome = outcome;
-        Data = data;
+        Games = games;
     }
 }
 
@@ -64,16 +70,20 @@ public readonly struct PuzzleResult
 /// <remarks>Requests are sent without the login token: guests play too.</remarks>
 public class PuzzleService
 {
+    /// <summary>How many games a day of Price Is Nice has; the server sends this many, in play order.</summary>
+    public const int PriceIsNiceGamesPerDay = 3;
+
     [Serializable] class PuzzleResponse
     {
-        public PriceIsNicePuzzleData puzzle;
+        public PriceIsNicePuzzleData[] puzzles;
+        public PriceIsNicePuzzleData puzzle; // the single game older servers send; only used to explain the failure
     }
 
     readonly ApiClient api;
 
     public PuzzleService(ApiClient api) => this.api = api;
 
-    /// <summary>The Price Is Nice game for <paramref name="puzzleDate"/>. Await exactly once.</summary>
+    /// <summary>The Price Is Nice games for <paramref name="puzzleDate"/>. Await exactly once.</summary>
     /// <param name="puzzleDate">A date from <see cref="DailyPuzzle.TodayUtc"/>.</param>
     public async Awaitable<PuzzleResult> GetPriceIsNiceAsync(string puzzleDate)
     {
@@ -83,12 +93,32 @@ public class PuzzleService
 
         if (r.Ok)
         {
-            PriceIsNicePuzzleData data = r.Data?.puzzle;
-            if (data != null && !string.IsNullOrEmpty(data.name) && data.price != null && data.price.cents > 0)
-                return new PuzzleResult(PuzzleOutcome.Success, data);
+            PriceIsNicePuzzleData[] games = r.Data?.puzzles;
+            if (games == null || games.Length == 0)
+            {
+                Debug.LogWarning(r.Data?.puzzle != null
+                    ? "Price Is Nice: the server sent a single game; it needs updating to send `puzzles`."
+                    : "Price Is Nice puzzle response has no games.");
+                return new PuzzleResult(PuzzleOutcome.Error, null);
+            }
+            if (games.Length < PriceIsNiceGamesPerDay)
+            {
+                Debug.LogWarning($"Price Is Nice puzzle response has {games.Length} games, expected {PriceIsNiceGamesPerDay}.");
+                return new PuzzleResult(PuzzleOutcome.Error, null);
+            }
 
-            Debug.LogWarning("Price Is Nice puzzle response is missing the game or its price.");
-            return new PuzzleResult(PuzzleOutcome.Error, null);
+            var day = new List<PriceIsNicePuzzleData>(PriceIsNiceGamesPerDay);
+            for (int i = 0; i < PriceIsNiceGamesPerDay; i++)
+            {
+                PriceIsNicePuzzleData data = games[i];
+                if (data == null || string.IsNullOrEmpty(data.name) || data.price == null || data.price.cents <= 0)
+                {
+                    Debug.LogWarning($"Price Is Nice puzzle response: game {i + 1} is missing its name or price.");
+                    return new PuzzleResult(PuzzleOutcome.Error, null);
+                }
+                day.Add(data);
+            }
+            return new PuzzleResult(PuzzleOutcome.Success, day);
         }
 
         if (r.Outcome == ApiOutcome.NetworkError || r.ErrorCode == "puzzle_unavailable")

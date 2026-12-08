@@ -55,6 +55,14 @@ public class MainMenu : MonoBehaviour
 
     private async void Start()
     {
+        // Start downloading today's Price Is Nice games and screenshots straight away, so the game
+        // opens without a wait. Only the instant on-device check gates it: waiting for the session
+        // restore and the server's played check first delayed the download by two round trips.
+        // A day played on another device costs one unneeded download. The result survives the
+        // scene change, and this does nothing if today is already loaded or loading.
+        string today = DailyPuzzle.RealTodayUtc(); // server-picked: always the real today
+        if (!Services.Scores.PlayedOnThisDevice(GameIds.PriceIsNice, today)) PriceIsNiceLoader.Preload(today);
+
         // Logs the player back in with the token saved by an earlier launch. The menu loads again
         // after every game, so a restore that failed offline is retried then. Already logged in:
         // returns at once without a request.
@@ -65,14 +73,6 @@ public class MainMenu : MonoBehaviour
 
         // A successful restore already refreshed through SessionChanged; this covers the rest.
         RefreshPlayedSlots();
-
-        // Pick today's Price Is Nice game and download its screenshots now, so the game opens
-        // without a wait. The result survives the scene change. Skipped once today's puzzle is
-        // played; does nothing if already loaded today.
-        string today = DailyPuzzle.RealTodayUtc(); // server-picked: always the real today
-        PlayedStatus priceIsNice = await Services.Scores.GetPlayedStatusAsync(GameIds.PriceIsNice, today);
-        if (this == null) return;
-        if (priceIsNice != PlayedStatus.Played) PriceIsNiceLoader.Preload(today);
     }
 
     private void OnSessionChanged(Session session) => RefreshPlayedSlots();

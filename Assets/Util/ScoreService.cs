@@ -97,14 +97,22 @@ public class ScoreService : IScoreStore
     }
 
     /// <summary>
+    /// The instant, device-only part of <see cref="GetPlayedStatusAsync"/>: true if the puzzle was
+    /// started on this device or its score is still waiting in the queue. False says nothing about
+    /// other devices or the server.
+    /// </summary>
+    public bool PlayedOnThisDevice(GameId game, string puzzleDate) =>
+        PlayerPrefs.GetString(AttemptKeyPrefix + game.Slug, "") == puzzleDate
+        || LoadPending().items.Exists(p => p.slug == game.Slug && p.puzzleDate == puzzleDate);
+
+    /// <summary>
     /// Whether the game's puzzle for <paramref name="puzzleDate"/> was already played: started on
     /// this device (<see cref="MarkAttemptStarted"/>), waiting in the queue, or stored on the server
     /// or in the guest scores. <see cref="PlayedStatus.Unknown"/> when the server can't be asked.
     /// </summary>
     public async Awaitable<PlayedStatus> GetPlayedStatusAsync(GameId game, string puzzleDate)
     {
-        if (PlayerPrefs.GetString(AttemptKeyPrefix + game.Slug, "") == puzzleDate) return PlayedStatus.Played;
-        if (LoadPending().items.Exists(p => p.slug == game.Slug && p.puzzleDate == puzzleDate)) return PlayedStatus.Played;
+        if (PlayedOnThisDevice(game, puzzleDate)) return PlayedStatus.Played;
 
         if (auth.IsLoggedIn) return await remote.GetPlayedStatusAsync(game, puzzleDate);
         if (HasSavedLogin) return PlayedStatus.Unknown;

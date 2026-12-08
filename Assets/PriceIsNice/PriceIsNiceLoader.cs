@@ -5,11 +5,25 @@ using UnityEngine;
 using UnityEngine.Networking;
 using Util;
 
-/// <summary>One day's Price Is Nice puzzle: the Steam game, its price and its screenshots.</summary>
+/// <summary>One day's Price Is Nice puzzle: the Steam games to guess, in play order.</summary>
 public sealed class PriceIsNicePuzzle
 {
-    /// <summary>The UTC puzzle date this game was picked for.</summary>
+    /// <summary>The UTC puzzle date these games were picked for.</summary>
     public readonly string PuzzleDate;
+
+    /// <summary>Exactly <see cref="PuzzleService.PriceIsNiceGamesPerDay"/> games, in play order.</summary>
+    public readonly IReadOnlyList<PriceIsNiceGame> Games;
+
+    public PriceIsNicePuzzle(string puzzleDate, IReadOnlyList<PriceIsNiceGame> games)
+    {
+        PuzzleDate = puzzleDate;
+        Games = games;
+    }
+}
+
+/// <summary>One game of a day's puzzle: the Steam game, its price and its screenshots.</summary>
+public sealed class PriceIsNiceGame
+{
     public readonly string Name;
     public readonly string ShortDescription;
 
@@ -19,35 +33,51 @@ public sealed class PriceIsNicePuzzle
     /// <summary>The price as Steam formats it, e.g. <c>$9.99</c>.</summary>
     public readonly string PriceFormatted;
 
-    /// <summary>Downloaded screenshots, in Steam's order. May be fewer than the game has, or none.</summary>
-    public readonly IReadOnlyList<Sprite> Screenshots;
+    /// <summary>
+    /// Downloaded screenshots, in Steam's order. May be fewer than the game has, or none. Empty
+    /// until <see cref="ScreenshotsLoaded"/>: only the first game's are in when the puzzle is ready.
+    /// </summary>
+    public IReadOnlyList<Sprite> Screenshots => screenshots;
 
-    public PriceIsNicePuzzle(PriceIsNicePuzzleData data, IReadOnlyList<Sprite> screenshots)
+    /// <summary>
+    /// Whether the screenshot download has finished, successfully or not. The first game's are
+    /// always loaded; the later games' finish in the background (see <see cref="PriceIsNiceLoader.WaitForScreenshotsAsync"/>).
+    /// </summary>
+    public bool ScreenshotsLoaded { get; private set; }
+
+    List<Sprite> screenshots = new();
+
+    public PriceIsNiceGame(PriceIsNicePuzzleData data)
     {
-        PuzzleDate = data.puzzleDate;
         Name = data.name;
         ShortDescription = data.shortDescription ?? "";
         ActualPrice = data.price.cents / 100.0;
         PriceFormatted = data.price.formatted;
-        Screenshots = screenshots;
+    }
+
+    internal void SetScreenshots(List<Sprite> sprites)
+    {
+        screenshots = sprites ?? new List<Sprite>();
+        ScreenshotsLoaded = true;
     }
 }
 
 /// <summary>
-/// Gets the day's Price Is Nice game from the server and downloads its screenshots, and keeps the
+/// Gets the day's Price Is Nice games from the server and downloads their screenshots, and keeps the
 /// result across scene loads. The main menu calls <see cref="Preload"/> so the game scene usually
 /// opens with everything ready; the game calls <see cref="WaitAsync"/>, which also starts the load
 /// if nobody did.
 /// </summary>
 /// <remarks>
-/// The server picks one game per date and serves it to everyone (<c>GET /games/price-is-nice/puzzle</c>),
-/// so every player gets the same game. Screenshots come straight from Steam's CDN.
+/// The server picks the games for a date once and serves them to everyone
+/// (<c>GET /games/price-is-nice/puzzle</c>), so every player gets the same games in the same order.
+/// Screenshots come straight from Steam's CDN.
 /// </remarks>
 public static class PriceIsNiceLoader
 {
     public enum LoadState { Idle, Loading, Ready, Failed }
 
-    const int MaxScreenshots = 8;       // full-size screenshots are ~8 MB each in memory
+    const int MaxScreenshots = 4;       // per game; full-size screenshots are ~8 MB each in memory, and all three games stay loaded
     const int PuzzleAttempts = 3;       // the first request of a day can take a while: the server asks Steam
     const float RetryDelaySeconds = 3f;
     const int ScreenshotTimeoutSeconds = 20;
@@ -117,7 +147,7 @@ public static class PriceIsNiceLoader
 
         if (loadGeneration != generation)
         {
-            DestroySprites(result?.Screenshots); // superseded by a newer load
+            DestroySprites(result?.Games); // superseded by a newer load
             return;
         }
 
@@ -142,13 +172,62 @@ public static class PriceIsNiceLoader
             return null;
         }
 
-        List<Sprite> screenshots = await DownloadScreenshots(r.Data.screenshots);
+        var games = new List<PriceIsNiceGame>();
+        foreach (PriceIsNicePuzzleData data in r.Games) games.Add(new PriceIsNiceGame(data));
+
+        // Only the first game's screenshots are needed to start playing, so the puzzle is ready as
+        // soon as they're in; the other games download in the background, in play order
+        List<Sprite> first = await DownloadScreenshots(r.Games[0].screenshots);
         if (loadGeneration != generation)
         {
-            DestroySprites(screenshots);
+            DestroySprites(first);
             return null;
         }
-        return new PriceIsNicePuzzle(r.Data, screenshots);
+        games[0].SetScreenshots(first);
+
+        DownloadRemainingScreenshots(r.Games, games, loadGeneration);
+        return new PriceIsNicePuzzle(puzzleDate, games);
+    }
+
+    // One game at a time, so the next game's screenshots get all the bandwidth and arrive first
+    static async void DownloadRemainingScreenshots(IReadOnlyList<PriceIsNicePuzzleData> data,
+        List<PriceIsNiceGame> games, int loadGeneration)
+    {
+        try
+        {
+            for (int i = 1; i < games.Count; i++)
+            {
+                List<Sprite> sprites = await DownloadScreenshots(data[i].screenshots);
+                if (loadGeneration != generation)
+                {
+                    // Superseded (new date, or Play mode restarted): this puzzle was already
+                    // released, so free what arrived late and finish the rest empty
+                    DestroySprites(sprites);
+                    for (int j = i; j < games.Count; j++) games[j].SetScreenshots(null);
+                    return;
+                }
+                games[i].SetScreenshots(sprites);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Play mode ended; ResetStatics starts over next time
+        }
+        catch (Exception e)
+        {
+            Debug.LogException(e);
+            foreach (PriceIsNiceGame game in games)
+                if (!game.ScreenshotsLoaded) game.SetScreenshots(null); // play on without them
+        }
+    }
+
+    /// <summary>
+    /// Waits until <paramref name="game"/>'s screenshots have finished downloading. Returns at once
+    /// if they have; they may be empty if the downloads failed.
+    /// </summary>
+    public static async Awaitable WaitForScreenshotsAsync(PriceIsNiceGame game)
+    {
+        while (!game.ScreenshotsLoaded) await Awaitable.NextFrameAsync();
     }
 
     // ---------- Screenshots ----------
@@ -197,8 +276,14 @@ public static class PriceIsNiceLoader
     static void Release()
     {
         if (current == null) return;
-        DestroySprites(current.Screenshots);
+        DestroySprites(current.Games);
         current = null;
+    }
+
+    static void DestroySprites(IReadOnlyList<PriceIsNiceGame> games)
+    {
+        if (games == null) return;
+        foreach (PriceIsNiceGame game in games) DestroySprites(game.Screenshots);
     }
 
     static void DestroySprites(IReadOnlyList<Sprite> sprites)

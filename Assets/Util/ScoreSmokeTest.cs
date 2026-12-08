@@ -194,9 +194,11 @@ public class ScoreSmokeTest : MonoBehaviour
         Check("Blackjack(500)", ScoreFormulas.Blackjack(500), 500);
         Check("Blackjack(0) is a loss", ScoreFormulas.Blackjack(0), 0);
         Check("Blackjack clamps to MaxScore", ScoreFormulas.Blackjack(5_000_000), ScoreFormulas.MaxScore);
-        Check("PriceIsNice(3 of 3 tries, 0 s)", ScoreFormulas.PriceIsNice(3, 3, 0f), 10000);
-        Check("PriceIsNice(1 of 3 tries, 30 s)", ScoreFormulas.PriceIsNice(1, 3, 30f), 3333);
-        Check("PriceIsNice never 0 on a win", ScoreFormulas.PriceIsNice(1, 3, 1e9f), 1);
+        Check("PriceIsNice(3 of 3 solved, 3 tries left, 0 s)", ScoreFormulas.PriceIsNice(3, 3, 3, 3, 0f), 10000);
+        Check("PriceIsNice(3 of 3 solved, 1 try left, 90 s)", ScoreFormulas.PriceIsNice(3, 3, 1, 3, 90f), 3333);
+        Check("PriceIsNice(1 of 3 solved, out of tries, 0 s)", ScoreFormulas.PriceIsNice(1, 3, 0, 3, 0f), 1667);
+        Check("PriceIsNice(0 solved) is a loss", ScoreFormulas.PriceIsNice(0, 3, 0, 3, 10f), 0);
+        Check("PriceIsNice never 0 with a game solved", ScoreFormulas.PriceIsNice(1, 3, 0, 3, 1e9f), 1);
         Check("Minesweeper(0 s)", ScoreFormulas.Minesweeper(0f), 10000);
         Check("Minesweeper(120 s)", ScoreFormulas.Minesweeper(120f), 5000);
         Check("Minesweeper(360 s)", ScoreFormulas.Minesweeper(360f), 2500);

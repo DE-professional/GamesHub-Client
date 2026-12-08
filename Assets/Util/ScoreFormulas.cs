@@ -21,11 +21,16 @@ public static class ScoreFormulas
     public static int Blackjack(int chipsLeft) => Math.Clamp(chipsLeft, 0, MaxScore);
 
     /// <summary>
-    /// Price Is Nice win: 5000 × (1 + triesLeft / maxTries) × 30 / (30 + seconds).
-    /// A first-try guess in no time scores 10000; slower or later guesses score less.
+    /// Price Is Nice: 5000 × (solved / games) × (1 + triesLeft / maxTries) × 90 / (90 + seconds).
+    /// Solving every game on its first guess in no time scores 10000; slower play, spent guesses
+    /// or fewer games solved score less. Running out of guesses keeps the points for the games
+    /// solved (with no tries left); solving none is a <see cref="Loss"/>.
     /// </summary>
-    public static int PriceIsNice(int triesRemaining, int maxTries, float seconds) =>
-        Win(5000.0 * (1 + (double)triesRemaining / maxTries) * (30.0 / (30.0 + seconds)));
+    /// <param name="seconds">Time spent guessing; the reveals between games don't count.</param>
+    public static int PriceIsNice(int solved, int games, int triesRemaining, int maxTries, float seconds) =>
+        solved <= 0
+            ? Loss
+            : Win(5000.0 * ((double)solved / games) * (1 + (double)triesRemaining / maxTries) * (90.0 / (90.0 + seconds)));
 
     /// <summary>
     /// Minesweeper win: 10000 × 120 / (120 + seconds). Two minutes scores 5000, six minutes 2500.

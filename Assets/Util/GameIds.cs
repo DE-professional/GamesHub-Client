@@ -30,7 +30,7 @@ public static class GameIds
 {
     public static readonly GameId Minesweeper = new("minesweeper", 1);
     public static readonly GameId Sudoku      = new("sudoku", 1);
-    public static readonly GameId PriceIsNice = new("price-is-nice", 1);
+    public static readonly GameId PriceIsNice = new("price-is-nice", 2); // v2: three games a day, shared guesses
     public static readonly GameId Blackjack   = new("blackjack", 1);
     public static readonly GameId Runner      = new("runner", 1);
 
