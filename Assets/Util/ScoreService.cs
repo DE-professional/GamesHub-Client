@@ -71,6 +71,8 @@ public class ScoreService : IScoreStore
     /// </summary>
     public async Awaitable<SubmitResult> SubmitAsync(GameId game, string puzzleDate, int score)
     {
+        if (DailyPuzzle.IsPracticeDate(puzzleDate)) return SubmitResult.Practice;
+
         if (!auth.IsLoggedIn)
         {
             if (!HasSavedLogin) return await local.SubmitAsync(game, puzzleDate, score);
@@ -127,6 +129,7 @@ public class ScoreService : IScoreStore
     /// </summary>
     public void MarkAttemptStarted(GameId game, string puzzleDate)
     {
+        if (DailyPuzzle.IsPracticeDate(puzzleDate)) return;
         PlayerPrefs.SetString(AttemptKeyPrefix + game.Slug, puzzleDate);
         PlayerPrefs.Save();
     }

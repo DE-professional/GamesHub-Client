@@ -322,6 +322,7 @@ public class MinesweeperGame : MonoBehaviour
 
     void SaveHighScore()
     {
+        if (DailyPuzzle.IsPracticeDate(date)) return;
         string today = DateTime.Now.ToString("yyyyMMdd");
         PlayerPrefs.SetString("HighScoreDate", today);
 
