@@ -11,7 +11,7 @@ namespace Menu
     public class RegisterPresenter : MonoBehaviour
     {
         [SerializeField] RegisterDropdown view;
-
+    
         void OnEnable()  => view.SubmitRequested += OnSubmit;
         void OnDisable() => view.SubmitRequested -= OnSubmit;
 
@@ -29,7 +29,7 @@ namespace Menu
                     // Guest scores are never uploaded, and the docs call for discarding them once
                     // a guest registers (the form warns about this before submitting).
                     Services.Scores.DiscardGuestScores();
-                    view.ShowSuccess("Check your email to confirm your account, then log in.");
+                    view.ShowSuccess("Account created!");
                     break;
                 case RegisterResult.InvalidDisplayName:
                     view.ShowError("Display name: 3–16 letters, numbers, or underscores.");

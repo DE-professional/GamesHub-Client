@@ -11,7 +11,7 @@ using UnityEngine.InputSystem;
 #endif
 
 /// <summary>
-/// Drop-down registration form: display name, email, password. Checks the server's rules
+/// Drop-down registration form: display name, email, password, confirm password. Checks the server's rules
 /// locally for quick feedback, then raises <see cref="SubmitRequested"/>; the server stays the
 /// authority. Mirrors <see cref="LoginDropdown"/>.
 /// </summary>
@@ -31,6 +31,7 @@ public class RegisterDropdown : MonoBehaviour
     [SerializeField] TMP_InputField displayNameField;
     [SerializeField] TMP_InputField emailField;
     [SerializeField] TMP_InputField passwordField;
+    [SerializeField] TMP_InputField confirmPasswordField;
     [SerializeField] TMP_Text errorText;
     [Tooltip("Shows the guest-score warning, then the check-your-email message after success.")]
     [SerializeField] TMP_Text noticeText;
@@ -47,11 +48,15 @@ public class RegisterDropdown : MonoBehaviour
     void Awake()
     {
         group = panel.GetComponent<CanvasGroup>();
+        emailField.contentType = TMP_InputField.ContentType.EmailAddress; // email keyboard on mobile
+        passwordField.contentType = TMP_InputField.ContentType.Password; // mask input as asterisks
+        confirmPasswordField.contentType = TMP_InputField.ContentType.Password;
         toggleButton.onClick.AddListener(Toggle);
         submitButton.onClick.AddListener(Submit);
         displayNameField.onSubmit.AddListener(_ => Focus(emailField));
         emailField.onSubmit.AddListener(_ => Focus(passwordField));
-        passwordField.onSubmit.AddListener(_ => Submit());
+        passwordField.onSubmit.AddListener(_ => Focus(confirmPasswordField));
+        confirmPasswordField.onSubmit.AddListener(_ => Submit());
 
         noticeText.text = GuestWarning;
         SetHeight(0f);
@@ -72,7 +77,8 @@ public class RegisterDropdown : MonoBehaviour
         var selected = EventSystem.current.currentSelectedGameObject;
         if (selected == displayNameField.gameObject) Focus(emailField);
         else if (selected == emailField.gameObject) Focus(passwordField);
-        else if (selected == passwordField.gameObject) Focus(displayNameField);
+        else if (selected == passwordField.gameObject) Focus(confirmPasswordField);
+        else if (selected == confirmPasswordField.gameObject) Focus(displayNameField);
     }
 
     public void Toggle() => SetOpen(!open);
@@ -139,16 +145,19 @@ public class RegisterDropdown : MonoBehaviour
             ShowError("Enter a valid email address.");
         else if (passwordLength < MinPasswordLength || passwordLength > MaxPasswordLength)
             ShowError($"Password must be {MinPasswordLength}–{MaxPasswordLength} characters.");
+        else if (confirmPasswordField.text != password)
+            ShowError("Passwords don't match.");
         else
         {
             ShowError("");
-            passwordField.text = ""; // don't leave the password sitting in the field
+            passwordField.text = confirmPasswordField.text = ""; // don't leave the password sitting in the fields
             SubmitRequested?.Invoke(email, password, displayName);
         }
     }
 
     public void ShowError(string message)
     {
+        noticeText.gameObject.SetActive(false);
         errorText.text = message;
         // Height changed (error appeared/disappeared): resize to fit if open
         if (open && anim == null)
@@ -161,8 +170,9 @@ public class RegisterDropdown : MonoBehaviour
     /// <summary>Clears the form and replaces the guest warning with <paramref name="message"/>.</summary>
     public void ShowSuccess(string message)
     {
-        displayNameField.text = emailField.text = passwordField.text = "";
+        displayNameField.text = emailField.text = passwordField.text = confirmPasswordField.text = "";
         ShowError("");
+        noticeText.gameObject.SetActive(true);
         noticeText.text = message;
     }
 
@@ -180,5 +190,6 @@ public class RegisterDropdown : MonoBehaviour
         displayNameField.interactable = !busy;
         emailField.interactable = !busy;
         passwordField.interactable = !busy;
+        confirmPasswordField.interactable = !busy;
     }
 }

@@ -28,6 +28,8 @@ public class LoginDropdown : MonoBehaviour
     void Awake()
     {
         group = panel.GetComponent<CanvasGroup>();
+        emailField.contentType = TMP_InputField.ContentType.EmailAddress; // email keyboard on mobile
+        passwordField.contentType = TMP_InputField.ContentType.Password; // mask input as asterisks
         toggleButton.onClick.AddListener(Toggle);
         submitButton.onClick.AddListener(Submit);
         emailField.onSubmit.AddListener(_ => Focus(passwordField)); // Enter in email -> password
