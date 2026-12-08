@@ -40,6 +40,12 @@ public enum SubmitResult
     /// <summary>The day's puzzle no longer accepts scores (past the 1-hour grace period).</summary>
     DateClosed,
 
+    /// <summary>
+    /// Not stored: a dev-menu practice run of another date (<see cref="DailyPuzzle.IsPracticeDate"/>).
+    /// Returned only by <see cref="ScoreService"/>.
+    /// </summary>
+    Practice,
+
     /// <summary>The server rejected the request as invalid. A client bug; logged as an error.</summary>
     Rejected,
 

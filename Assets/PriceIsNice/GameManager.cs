@@ -57,7 +57,7 @@ public class GameManager : MonoBehaviour
 
     private async void Start()
     {
-        date = DailyPuzzle.TodayUtc();
+        date = DailyPuzzle.RealTodayUtc(); // the server only serves today's game, even with a dev-menu date set
         triesRemaining = MaxTries;
         loadingText.gameObject.SetActive(true);
 

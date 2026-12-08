@@ -16,17 +16,6 @@ static class ScoreDevTools
             "Reset", "Cancel");
         if (!ok) return;
 
-        ScoreService.ResetLocalPlayedState();
-
-        // In Play mode, update the menu's greyed-out slots right away.
-        if (EditorApplication.isPlaying)
-        {
-            MainMenu menu = Object.FindAnyObjectByType<MainMenu>();
-            if (menu != null) menu.RefreshPlayedSlots();
-        }
-
-        Debug.Log("Played state reset on this machine. To also remove today's server scores for a test account:\n" +
-                  "DELETE s FROM scores s JOIN users u ON u.id = s.user_id JOIN games g ON g.id = s.game_id\n" +
-                  "WHERE u.email = 'test1@example.com' AND s.puzzle_date = UTC_DATE();  -- add AND g.slug = '...' for one game");
+        DevCommands.ResetPlayedState(); // the in-game dev menu (~) runs the same command
     }
 }

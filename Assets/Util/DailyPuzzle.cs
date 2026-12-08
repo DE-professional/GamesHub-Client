@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Text;
+using UnityEngine;
 
 /// <summary>
 /// Picks each game's daily puzzle on the client. The same slug and date give the same seed
@@ -17,8 +18,37 @@ public static class DailyPuzzle
     /// InvariantCulture is required: some device cultures use non-Gregorian calendars
     /// (e.g. th-TH formats this year as 2569).
     /// </remarks>
-    public static string TodayUtc() =>
+    /// <remarks>
+    /// Returns <see cref="DateOverride"/> instead while the dev menu has one set.
+    /// </remarks>
+    public static string TodayUtc() => DateOverride ?? RealTodayUtc();
+
+    /// <summary>Today's actual UTC date, ignoring <see cref="DateOverride"/>.</summary>
+    /// <remarks>For puzzles the server picks (Price Is Nice), which it only serves for today.</remarks>
+    public static string RealTodayUtc() =>
         DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Development only: a <c>yyyy-MM-dd</c> date that <see cref="TodayUtc"/> returns instead of today,
+    /// so seeded games build that day's puzzle. Null for today. Set from the in-game dev menu; not saved.
+    /// Puzzles for the date are played in practice mode (see <see cref="IsPracticeDate"/>).
+    /// </summary>
+    public static string DateOverride { get; private set; }
+
+    /// <summary>Sets <see cref="DateOverride"/>; null, or today's real date, clears it.</summary>
+    public static void SetDateOverride(string puzzleDate) =>
+        DateOverride = puzzleDate == RealTodayUtc() ? null : puzzleDate;
+
+    /// <summary>
+    /// Whether a puzzle for this date is a dev-menu practice run: nothing is recorded for it
+    /// (no score, no attempt mark). True only for the overridden date when it isn't really today.
+    /// </summary>
+    public static bool IsPracticeDate(string puzzleDate) =>
+        DateOverride != null && puzzleDate == DateOverride && puzzleDate != RealTodayUtc();
+
+    // Statics survive between Play sessions when domain reload is disabled
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() => DateOverride = null;
 
     /// <summary>The puzzle seed for one game on one date. Always non-negative.</summary>
     /// <param name="slug">The game's slug, exactly as the server uses it (e.g. <c>sudoku</c>).</param>

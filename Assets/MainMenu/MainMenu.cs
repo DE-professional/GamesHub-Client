@@ -69,7 +69,7 @@ public class MainMenu : MonoBehaviour
         // Pick today's Price Is Nice game and download its screenshots now, so the game opens
         // without a wait. The result survives the scene change. Skipped once today's puzzle is
         // played; does nothing if already loaded today.
-        string today = DailyPuzzle.TodayUtc();
+        string today = DailyPuzzle.RealTodayUtc(); // server-picked: always the real today
         PlayedStatus priceIsNice = await Services.Scores.GetPlayedStatusAsync(GameIds.PriceIsNice, today);
         if (this == null) return;
         if (priceIsNice != PlayedStatus.Played) PriceIsNiceLoader.Preload(today);
@@ -113,7 +113,9 @@ public class MainMenu : MonoBehaviour
                 continue;
             }
 
-            PlayedStatus status = await Services.Scores.GetPlayedStatusAsync(game, today);
+            // Price Is Nice always plays the real today, even with a dev-menu date set
+            string date = game.Slug == GameIds.PriceIsNice.Slug ? DailyPuzzle.RealTodayUtc() : today;
+            PlayedStatus status = await Services.Scores.GetPlayedStatusAsync(game, date);
             if (this == null || version != refreshVersion) return;
             slotButtons[i].interactable = status != PlayedStatus.Played;
         }
