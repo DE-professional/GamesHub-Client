@@ -44,6 +44,13 @@ public class BlackJackManager : MonoBehaviour
     public TextMeshProUGUI betText;
     public TextMeshProUGUI handsText;
     public BetStack betStack;         // Optional: chips fly onto the table as the bet goes up
+
+    [Header("Shoe")]
+    [Tooltip("Decks shuffled together. The shoe carries over between hands, so fewer decks make counting easier.")]
+    [Min(1)] public int decksInShoe = 1;
+    [Tooltip("Fraction of the shoe dealt before it's reshuffled between hands (where the cut card sits).")]
+    [Range(0.5f, 0.9f)] public float penetration = 0.75f;
+    public TextMeshProUGUI deckCountText; // Optional: shows how many cards are left in the shoe
     
     private int chips;
     private int currentBet;
@@ -68,7 +75,8 @@ public class BlackJackManager : MonoBehaviour
     private bool IsSplit => playerHands.Count > 1;
 
     private List<Card> dealerHand =  new List<Card>();
-    private List<Card> deck = new List<Card>();
+    private List<Card> deck = new List<Card>();  // Undealt cards, top first
+    private List<Card> shoe = new List<Card>();  // Every card in the shoe, dealt or not
     
     private CardDisplay dealerHoleCardDisplay;
     private Card dealerHoleCard;
@@ -86,6 +94,7 @@ public class BlackJackManager : MonoBehaviour
         // Wired here, so don't also add CashOut to the button's OnClick in the Inspector.
         if (cashOutButton != null) cashOutButton.onClick.AddListener(CashOut);
 
+        BuildShoe();
         StartNewSession();
     }
 
@@ -204,19 +213,28 @@ public class BlackJackManager : MonoBehaviour
     IEnumerator StartNewGameSequence()
     {
         DisableUIText();
-        CreateDeck();
-        ShuffleDeck();
         ClearHandContainers();
-
-        PlayerHand firstHand = new PlayerHand { Container = playerHandContainer, Bet = currentBet };
         playerHands.Clear();
-        playerHands.Add(firstHand);
-        activeHandIndex = 0;
         dealerHand.Clear();
 
-        statusText.text = "";
+        // The shoe carries over between hands (so counting works) until the cut card comes up
+        bool reshuffled = deck.Count < shoe.Count * (1f - penetration);
+        if (reshuffled) ReshuffleShoe();
+
+        PlayerHand firstHand = new PlayerHand { Container = playerHandContainer, Bet = currentBet };
+        playerHands.Add(firstHand);
+        activeHandIndex = 0;
+
         SetActionButtonsInteractable(false);
         startNewGameButton.gameObject.SetActive(false);
+
+        // Tell the player the count just reset (not on the session's first hand, where it's expected)
+        if (reshuffled && handsPlayed > 1)
+        {
+            statusText.text = "Shuffling the shoe...";
+            yield return new WaitForSeconds(1.5f);
+        }
+        statusText.text = "";
 
         // Sequential deal with dramatic pauses
         yield return DealCardAnimated(firstHand.Cards, playerHandContainer);
@@ -411,17 +429,43 @@ public class BlackJackManager : MonoBehaviour
             isHoleCardHidden = false;
         }
     }
-    void CreateDeck()
+    void BuildShoe()
     {
-        deck.Clear();
-        foreach (Suit suit in Enum.GetValues(typeof(Suit)))
+        shoe.Clear();
+        for (int d = 0; d < Mathf.Max(1, decksInShoe); d++)
         {
-            foreach (Rank rank in Enum.GetValues(typeof(Rank)))
+            foreach (Suit suit in Enum.GetValues(typeof(Suit)))
             {
-                Card card = new Card(suit, rank);
-                deck.Add(card);
+                foreach (Rank rank in Enum.GetValues(typeof(Rank)))
+                {
+                    shoe.Add(new Card(suit, rank));
+                }
             }
         }
+        deck.Clear();
+        UpdateDeckCountUI();
+    }
+
+    // Gathers every card not currently on the table back into the deck and shuffles it
+    void ReshuffleShoe()
+    {
+        deck.Clear();
+        foreach (Card card in shoe)
+        {
+            if (!IsOnTable(card)) deck.Add(card);
+        }
+        ShuffleDeck();
+        UpdateDeckCountUI();
+    }
+
+    bool IsOnTable(Card card)
+    {
+        return dealerHand.Contains(card) || playerHands.Exists(hand => hand.Cards.Contains(card));
+    }
+
+    void UpdateDeckCountUI()
+    {
+        if (deckCountText != null) deckCountText.text = $"Cards left: {deck.Count}";
     }
     void ShuffleDeck()
     {
@@ -436,8 +480,12 @@ public class BlackJackManager : MonoBehaviour
 
     Card DrawCard()
     {
+        // Rare: the shoe ran out mid-hand (e.g. a long split past the cut card). Reshuffle the discards.
+        if (deck.Count == 0) ReshuffleShoe();
+
         Card drawn = deck[0];
         deck.RemoveAt(0);
+        UpdateDeckCountUI();
         return drawn;
     }
 
