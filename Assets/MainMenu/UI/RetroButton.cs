@@ -22,6 +22,7 @@ namespace Menu
 
         Button button;
         bool hovered, pressed, selected;
+        bool appliedInteractable; // interactable state the face color was last drawn for
         float sink; // 0 = raised, 1 = flush with the shadow
 
         void Awake() => button = GetComponent<Button>();
@@ -37,7 +38,9 @@ namespace Menu
         {
             bool active = button.interactable;
             float target = !active ? 1f : pressed ? 1f : (hovered || selected) ? 0.45f : 0f;
-            if (Mathf.Approximately(sink, target)) return;
+            // Disabled mid-press leaves the face already fully sunk, so also redraw when
+            // interactable flips, or the disabled tint would never be applied
+            if (Mathf.Approximately(sink, target) && active == appliedInteractable) return;
             sink = Mathf.MoveTowards(sink, target, Time.unscaledDeltaTime * speed);
             Apply();
         }
@@ -47,9 +50,10 @@ namespace Menu
             // Shadow sits at `depth`; the face slides toward it
             if (shadow) shadow.anchoredPosition = depth;
             if (face) face.anchoredPosition = depth * sink;
+            bool disabled = button && !button.interactable;
+            appliedInteractable = !disabled;
             if (!faceImage) return;
             // Disabled buttons also sit sunk, so skip the hover color and just mute the normal one
-            bool disabled = button && !button.interactable;
             faceImage.color = disabled
                 ? Color.Lerp(normalColor, disabledTint, 0.6f)
                 : Color.Lerp(normalColor, hoverColor, Mathf.Clamp01(sink * 2f));
